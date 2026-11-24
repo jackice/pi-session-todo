@@ -51,7 +51,8 @@ For each state change, the extension appends a version 1 snapshot with `pi.appen
 
 - `setWidget("jackice:session-todo", factory, { placement: "aboveEditor" })`
 - Height budget: `total = clamp(rows - 19, 3, 8)`. The panel border uses two rows, leaving `total - 2` for content.
-- The HUD hides 60 seconds after all tasks are complete by default. A new task immediately restores it.
+- The HUD stays hidden when the current branch has no tasks. It appears when you add the first task and disappears when you remove the last one.
+- By default, the HUD hides 60 seconds after all tasks are complete. New work restores it unless you hid it manually with `/session-todo hide`.
 - These commands change only the display, not task state:
 
 ```text
@@ -79,7 +80,7 @@ Pi `1.6.0` TUI in a tmux PTY:
 
 | Check | Result |
 |---|---|
-| Empty state | `Session TODO · empty` appears above the editor. |
+| Empty state | No HUD until the first task is added. Removing the last task hides it immediately. |
 | `init` → `start` → `done` | The HUD moves from `0/3` to `1/3`; serial mode promotes the next task. |
 | All tasks complete | With a four-second timeout, the `3/3` HUD hides after four seconds. |
 | Reload | The HUD restores `3/3` from the custom entry. |

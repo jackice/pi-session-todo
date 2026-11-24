@@ -111,14 +111,28 @@ afterEach(() => {
 });
 
 describe("session-todo extension", () => {
-  it("mounts the HUD above the editor and registers the tool/command", async () => {
+  it("shows the HUD only after the first task and unmounts it after the last removal", async () => {
     const mock = createMockPi();
     await fire(mock, "session_start", { reason: "startup" });
-    expect(mock.ui.setWidget).toHaveBeenCalledWith(TODO_WIDGET_KEY, expect.any(Function), {
+    await mock.commands.get("session-todo")?.("show", mock.ctx);
+    expect(mock.ui.setWidget).not.toHaveBeenCalled();
+    expect(mock.tools.map((entry) => entry.name)).toContain("session_todo");
+
+    const initialized = await execute(mock, {
+      action: "init",
+      phases: [{ name: "Phase", tasks: [{ content: "first task" }] }],
+    });
+    expect(mock.ui.setWidget).toHaveBeenLastCalledWith(TODO_WIDGET_KEY, expect.any(Function), {
       placement: "aboveEditor",
     });
-    expect(mock.tools.map((entry) => entry.name)).toContain("session_todo");
-    expect(mock.commands.has("session-todo")).toBe(true);
+    expect(renderWidget(mock)).toContain("first task");
+    const taskId = initialized.details?.snapshot.phases[0]?.tasks[0]?.id;
+    if (taskId === undefined) throw new Error("fixture");
+    const removed = await execute(mock, { action: "rm", taskId });
+    expect(removed.details?.snapshot.phases[0]?.tasks).toEqual([]);
+    expect(mock.ui.setWidget).toHaveBeenLastCalledWith(TODO_WIDGET_KEY, undefined);
+    await execute(mock, { action: "append", content: "second task" });
+    expect(renderWidget(mock)).toContain("second task");
   });
 
   it("persists init/start/done and renders the HUD", async () => {
@@ -163,8 +177,14 @@ describe("session-todo extension", () => {
     await execute(mock, { action: "init", phases: [{ name: "First", tasks: [{ content: "a" }] }] });
     await fire(mock, "session_tree", {});
     expect(renderWidget(mock)).toContain("First");
-    expect(mock.ui.setWidget.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(mock.appended.at(-1)?.customType).toBe("session-todo-branch");
+    const populated = [...mock.branch];
+    mock.branch.length = 0;
+    await fire(mock, "session_tree", {});
+    expect(mock.ui.setWidget).toHaveBeenLastCalledWith(TODO_WIDGET_KEY, undefined);
+    mock.branch.push(...populated);
+    await fire(mock, "session_tree", {});
+    expect(renderWidget(mock)).toContain("First");
   });
 
   it("hides the HUD after all tasks complete", async () => {
@@ -182,14 +202,19 @@ describe("session-todo extension", () => {
     await execute(mock, { action: "done", taskId: task.id });
     vi.advanceTimersByTime(1000);
     expect(mock.ui.setWidget).toHaveBeenLastCalledWith(TODO_WIDGET_KEY, undefined);
+    await execute(mock, { action: "append", content: "new work" });
+    expect(renderWidget(mock)).toContain("new work");
   });
 
   it("supports show/hide/expand/collapse/status commands", async () => {
     const mock = createMockPi();
     await fire(mock, "session_start", { reason: "startup" });
+    await execute(mock, { action: "init", phases: [{ name: "Phase", tasks: [{ content: "only" }] }] });
     const command = mock.commands.get("session-todo");
     if (command === undefined) throw new Error("command missing");
     await command("hide", mock.ctx);
+    expect(mock.ui.setWidget).toHaveBeenLastCalledWith(TODO_WIDGET_KEY, undefined);
+    await execute(mock, { action: "append", content: "stay hidden" });
     expect(mock.ui.setWidget).toHaveBeenLastCalledWith(TODO_WIDGET_KEY, undefined);
     await command("show", mock.ctx);
     expect(mock.ui.setWidget).toHaveBeenLastCalledWith(

@@ -12,7 +12,8 @@ export default function sessionTodoExtension(pi: ExtensionAPI): void {
   const branchMarker = "session-todo-branch";
   let session: TodoSession | undefined;
   let currentCtx: ExtensionContext | undefined;
-  let widgetVisible = true;
+  let widgetEnabled = true;
+  let widgetMounted = false;
   let widgetExpanded = false;
   let hideTimer: NodeJS.Timeout | undefined;
 
@@ -23,29 +24,35 @@ export default function sessionTodoExtension(pi: ExtensionAPI): void {
     }
   };
 
-  const hideWidget = (): void => {
-    clearHideTimer();
-    widgetVisible = false;
+  const unmountWidget = (): void => {
+    if (!widgetMounted) return;
+    widgetMounted = false;
     currentCtx?.ui.setWidget(TODO_WIDGET_KEY, undefined);
   };
 
-  const mountWidget = (ctx: ExtensionContext): void => {
-    if (!widgetVisible || session === undefined || ctx.mode !== "tui" || !ctx.hasUI) return;
+  const syncWidget = (ctx: ExtensionContext, refresh = false): void => {
+    if (ctx.mode !== "tui" || !ctx.hasUI) return;
+    if (!widgetEnabled || session === undefined || !session.snapshot.phases.some((phase) => phase.tasks.length > 0)) {
+      unmountWidget();
+      return;
+    }
+    if (widgetMounted && !refresh) return;
     const target = session;
     ctx.ui.setWidget(
       TODO_WIDGET_KEY,
       (tui, theme) => createSessionTodoWidget(target, tui, theme, { expanded: widgetExpanded }),
       { placement: "aboveEditor" },
     );
+    widgetMounted = true;
   };
 
   const scheduleHide = (): void => {
     clearHideTimer();
-    if (!widgetVisible || session === undefined || !isAllCompleted(session.snapshot)) return;
+    if (!widgetMounted || session === undefined || !isAllCompleted(session.snapshot)) return;
     const ms = hideAfterMs(pi);
     if (ms < 0) return;
     if (ms === 0) {
-      hideWidget();
+      unmountWidget();
       return;
     }
     const revision = session.snapshot.revision;
@@ -53,7 +60,7 @@ export default function sessionTodoExtension(pi: ExtensionAPI): void {
       hideTimer = undefined;
       if (session === undefined) return;
       if (session.snapshot.revision !== revision || !isAllCompleted(session.snapshot)) return;
-      hideWidget();
+      unmountWidget();
     }, ms);
     hideTimer.unref?.();
   };
@@ -74,9 +81,9 @@ export default function sessionTodoExtension(pi: ExtensionAPI): void {
   };
 
   const onStateChange = (): void => {
-    if (session === undefined) return;
-    if (isAllCompleted(session.snapshot)) scheduleHide();
-    else clearHideTimer();
+    if (currentCtx === undefined) return;
+    syncWidget(currentCtx);
+    scheduleHide();
   };
 
   pi.registerFlag("session-todo-hide-ms", {
@@ -91,20 +98,17 @@ export default function sessionTodoExtension(pi: ExtensionAPI): void {
     handler: async (args, ctx) => {
       currentCtx = ctx;
       const command = args.trim().split(/\s+/, 1)[0] ?? "";
-      if (command === "expand" || command === "collapse") {
-        widgetExpanded = command === "expand";
-        widgetVisible = true;
-        mountWidget(ctx);
-        return;
-      }
-      if (command === "show") {
-        widgetVisible = true;
-        mountWidget(ctx);
+      if (command === "expand" || command === "collapse" || command === "show") {
+        if (command !== "show") widgetExpanded = command === "expand";
+        widgetEnabled = true;
+        syncWidget(ctx, command !== "show");
         scheduleHide();
         return;
       }
       if (command === "hide") {
-        hideWidget();
+        widgetEnabled = false;
+        clearHideTimer();
+        unmountWidget();
         return;
       }
       if (command === "status") {
@@ -129,15 +133,18 @@ export default function sessionTodoExtension(pi: ExtensionAPI): void {
     clearHideTimer();
     session = buildSession(ctx);
     session.subscribe(onStateChange);
-    widgetVisible = true;
+    widgetEnabled = true;
     widgetExpanded = false;
-    mountWidget(ctx);
+    syncWidget(ctx, true);
     scheduleHide();
   });
 
   pi.on("session_tree", (_event, ctx) => {
     currentCtx = ctx;
     clearHideTimer();
+    unmountWidget();
+    widgetExpanded = false;
+    widgetEnabled = true;
     session?.reload();
     if (session !== undefined && session.snapshot.phases.length > 0 && !session.degraded) {
       try {
@@ -148,14 +155,11 @@ export default function sessionTodoExtension(pi: ExtensionAPI): void {
         // 标记仅用于持久化分支选择，失败不阻塞 HUD。
       }
     }
-    widgetExpanded = false;
-    widgetVisible = true;
-    mountWidget(ctx);
-    scheduleHide();
   });
 
   pi.on("session_shutdown", () => {
     clearHideTimer();
+    unmountWidget();
     session = undefined;
     currentCtx = undefined;
   });
