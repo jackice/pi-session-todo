@@ -1,8 +1,8 @@
 # Changelog
 
-## 未发布
+## 0.1.2
 
-- 空会话不显示 TODO HUD；添加首项任务时显示，删除末项任务或切到空分支时立即隐藏。保留手动隐藏和完成后的自动隐藏。
+- Hide the Session TODO HUD when there are no tasks, show it when the first task is added, and hide it immediately when the last task is removed or an empty branch is selected. Manual visibility and auto-hide after completion are preserved.
 
 ## 0.1.1
 

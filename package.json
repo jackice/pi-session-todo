@@ -1,6 +1,6 @@
 {
   "name": "@jackice/pi-session-todo",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Session-scoped TODO tool and HUD for Pi.",
   "type": "module",
   "license": "MIT",
