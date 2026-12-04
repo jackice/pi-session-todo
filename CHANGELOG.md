@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Use `@jackice/pi-ui ^0.10.1` so Pi installations keep one UI copy.
+
 ## 0.1.2
 
 - Hide the Session TODO HUD when there are no tasks, show it when the first task is added, and hide it immediately when the last task is removed or an empty branch is selected. Manual visibility and auto-hide after completion are preserved.
