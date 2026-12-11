@@ -80,8 +80,20 @@ export default function sessionTodoExtension(pi: ExtensionAPI): void {
     );
   };
 
+  const publishSnapshot = (): void => {
+    if (currentCtx === undefined || session === undefined || pi.events === undefined) return;
+    pi.events?.emit("jackice:session-todo:snapshot:v1", {
+      protocolVersion: 1,
+      sessionId: currentCtx.sessionManager.getSessionId(),
+      revision: session.snapshot.revision,
+      snapshot: session.snapshot,
+      degraded: session.degraded,
+    });
+  };
+
   const onStateChange = (): void => {
     if (currentCtx === undefined) return;
+    publishSnapshot();
     syncWidget(currentCtx);
     scheduleHide();
   };
@@ -133,6 +145,7 @@ export default function sessionTodoExtension(pi: ExtensionAPI): void {
     clearHideTimer();
     session = buildSession(ctx);
     session.subscribe(onStateChange);
+    publishSnapshot();
     widgetEnabled = true;
     widgetExpanded = false;
     syncWidget(ctx, true);
