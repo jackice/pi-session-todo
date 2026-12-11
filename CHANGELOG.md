@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Use `@jackice/pi-ui ^0.11.6` so Pi installations keep one UI copy.
+
 ## 0.1.3
 
 - Use `@jackice/pi-ui ^0.10.1` so Pi installations keep one UI copy.
